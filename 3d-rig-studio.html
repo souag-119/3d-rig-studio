@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>3D Rig & Paint Studio</title>
+<script type="importmap">
+{"imports":{
+  "three":"https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/",
+  "fflate":"https://unpkg.com/fflate@0.7.4/esm/browser.js"
+}}
+</script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Tajawal:wght@400;500;700&display=swap');
+
+:root{
+  --acc:#ff3366;--ok:#10b981;--warn:#f59e0b;
+  --bg:#0b0b0e;--pan:rgba(14,14,18,0.98);--card:rgba(255,255,255,0.04);
+  --bdr:rgba(255,255,255,0.07);--txt:#e2e8f0;--dim:#475569;--mid:#94a3b8;
+  --top:54px;--bot:52px;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--txt);
+  font-family:'Tajawal',system-ui,sans-serif;touch-action:none;user-select:none;}
+
+/* TOP BAR */
+#top-bar{position:fixed;top:0;left:0;right:0;height:var(--top);z-index:300;
+  background:var(--pan);border-bottom:1px solid var(--bdr);
+  display:flex;align-items:center;padding:0 8px;gap:6px;backdrop-filter:blur(16px);}
+.logo{font-family:'Space Mono',monospace;font-size:12px;font-weight:700;
+  color:#fff;letter-spacing:1px;white-space:nowrap;flex-shrink:0;}
+.logo b{color:var(--acc);}
+.mode-row{display:flex;gap:3px;overflow-x:auto;-webkit-overflow-scrolling:touch;flex:1;
+  scrollbar-width:none;background:rgba(0,0,0,.4);border:1px solid var(--bdr);
+  border-radius:10px;padding:3px;}
+.mode-row::-webkit-scrollbar{display:none;}
+.mbtn{flex-shrink:0;background:none;border:none;color:var(--mid);font-size:12px;
+  font-weight:700;padding:5px 13px;cursor:pointer;border-radius:7px;
+  transition:all .2s;white-space:nowrap;font-family:'Tajawal',sans-serif;min-height:30px;}
+.mbtn.active{background:var(--acc);color:#fff;}
+.icon-btn{width:36px;height:36px;border-radius:9px;border:1px solid var(--bdr);
+  background:var(--card);color:var(--mid);cursor:pointer;font-size:16px;
+  display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:all .2s;}
+.icon-btn:active{opacity:.7;}
+
+/* BOTTOM BAR */
+#bot-bar{position:fixed;bottom:0;left:0;right:0;height:var(--bot);z-index:300;
+  background:var(--pan);border-top:1px solid var(--bdr);
+  display:flex;align-items:stretch;padding:0;}
+.bitem{display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:2px;font-size:9px;color:var(--dim);flex:1;cursor:pointer;
+  padding:3px 0;border:none;background:none;transition:all .15s;}
+.bitem .ico{font-size:19px;line-height:1;}
+.bitem.hi,.bitem.hi .ico{color:var(--acc);}
+.bitem:active{background:rgba(255,255,255,.04);}
+
+/* STATUS */
+#status-txt{position:fixed;bottom:calc(var(--bot)+4px);left:50%;transform:translateX(-50%);
+  font-size:10px;color:var(--mid);font-family:'Space Mono',monospace;
+  background:rgba(0,0,0,.6);padding:2px 10px;border-radius:4px;
+  pointer-events:none;z-index:280;white-space:nowrap;}
+
+/* SHEET OVERLAY */
+#sheet-overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:380;
+  display:none;opacity:0;transition:opacity .25s;}
+#sheet-overlay.vis{display:block;opacity:1;}
+
+/* BOTTOM SHEET */
+.bsheet{position:fixed;bottom:0;left:0;right:0;z-index:400;
+  background:rgba(15,15,20,0.99);border-top:1px solid var(--bdr);
+  border-radius:18px 18px 0 0;padding:0 16px 24px;
+  transform:translateY(100%);transition:transform .3s cubic-bezier(.4,0,.2,1);
+  max-height:84vh;overflow-y:auto;-webkit-overflow-scrolling:touch;}
+.bsheet.open{transform:translateY(0);}
+.sh-handle{width:40px;height:4px;border-radius:2px;background:#2a2a35;margin:12px auto 14px;cursor:pointer;}
+.sh-title{font-size:13px;font-weight:700;color:var(--acc);
+  text-transform:uppercase;letter-spacing:1px;margin-bottom:16px;}
+
+/* BRUSH TOGGLE BIG BUTTON */
+#brush-toggle-btn{
+  width:100%;padding:15px;border-radius:12px;
+  border:2px solid var(--bdr);background:var(--card);
+  color:var(--mid);cursor:pointer;font-weight:700;font-size:15px;
+  transition:all .25s;margin-bottom:18px;font-family:'Tajawal',sans-serif;
+  letter-spacing:.5px;
+}
+#brush-toggle-btn.active{
+  background:rgba(16,185,129,.18);border-color:var(--ok);color:var(--ok);
+  box-shadow:0 0 20px rgba(16,185,129,.15);
+}
+
+/* SLIDERS */
+.sl-row{margin-bottom:16px;}
+.sl-label{display:flex;justify-content:space-between;font-size:13px;
+  color:var(--mid);margin-bottom:8px;align-items:center;}
+.sl-val{color:#fff;font-weight:700;font-family:'Space Mono',monospace;font-size:13px;}
+input[type=range]{width:100%;-webkit-appearance:none;height:6px;border-radius:3px;
+  background:rgba(255,255,255,.1);outline:none;cursor:pointer;}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;
+  border-radius:50%;background:var(--acc);cursor:pointer;border:2px solid rgba(255,255,255,.25);}
+input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;
+  background:var(--acc);cursor:pointer;border:2px solid rgba(255,255,255,.25);}
+
+/* BONE LIST */
+#bone-list{display:flex;flex-direction:column;gap:4px;}
+.bone-item{display:flex;align-items:center;gap:10px;padding:12px 13px;
+  border-radius:11px;cursor:pointer;font-size:14px;
+  border:1px solid transparent;transition:all .15s;color:var(--mid);}
+.bone-item:active{opacity:.7;}
+.bone-item.sel{background:rgba(255,51,102,.12);border-color:rgba(255,51,102,.35);color:#fff;}
+.bdot{width:11px;height:11px;border-radius:50%;flex-shrink:0;}
+
+/* WEIGHT LEGEND */
+#wlegend{position:fixed;top:calc(var(--top)+10px);right:10px;z-index:250;
+  background:var(--pan);border:1px solid var(--bdr);border-radius:10px;
+  padding:9px 12px;display:none;min-width:115px;}
+.wl-bar{height:9px;border-radius:5px;
+  background:linear-gradient(to right,#00f,#0ff,#0f0,#ff0,#f00);margin-bottom:5px;}
+.wl-lbl{display:flex;justify-content:space-between;font-size:9px;
+  color:var(--dim);font-family:'Space Mono',monospace;}
+
+/* PAINT HINT */
+#paint-hint{position:fixed;top:calc(var(--top)+10px);left:50%;transform:translateX(-50%);
+  background:rgba(0,0,0,.78);border:1px solid var(--bdr);border-radius:8px;
+  padding:7px 16px;font-size:11px;color:var(--mid);z-index:250;
+  display:none;white-space:nowrap;backdrop-filter:blur(8px);text-align:center;}
+#paint-hint b{color:var(--acc);}
+
+/* BRUSH CURSOR (desktop) */
+#brush-cursor{position:fixed;pointer-events:none;z-index:240;display:none;
+  border:2px solid rgba(255,51,102,.85);border-radius:50%;
+  box-shadow:0 0 12px rgba(255,51,102,.35);transform:translate(-50%,-50%);}
+
+/* TRANSFORM BAR */
+#transform-bar{position:fixed;bottom:calc(var(--bot)+12px);left:50%;
+  transform:translateX(-50%);z-index:250;
+  background:var(--pan);border:1px solid var(--bdr);border-radius:13px;
+  padding:7px;display:flex;gap:5px;}
+.tl-btn{width:44px;height:44px;border-radius:9px;border:1px solid var(--bdr);
+  background:var(--card);color:var(--mid);cursor:pointer;font-size:17px;
+  display:flex;align-items:center;justify-content:center;transition:all .2s;}
+.tl-btn.active{background:var(--acc);border-color:var(--acc);color:#fff;}
+.tl-sep{width:1px;background:var(--bdr);margin:4px 0;}
+
+/* ACTION BTNS */
+.abt{width:100%;padding:13px;border-radius:10px;border:1px solid var(--bdr);
+  background:var(--card);color:var(--mid);cursor:pointer;font-size:13px;
+  font-weight:700;transition:all .2s;margin-bottom:8px;font-family:'Tajawal',sans-serif;}
+.abt:active{opacity:.7;}
+.abt.prim{background:rgba(255,51,102,.15);border-color:var(--acc);color:var(--acc);}
+.abt.ok{background:rgba(16,185,129,.15);border-color:var(--ok);color:var(--ok);}
+.abt.warn{background:rgba(245,158,11,.15);border-color:var(--warn);color:var(--warn);}
+
+hr.div{border:none;border-top:1px solid var(--bdr);margin:16px 0;}
+
+/* LOADING */
+#loading{position:fixed;inset:0;background:rgba(0,0,0,.9);display:none;
+  flex-direction:column;align-items:center;justify-content:center;z-index:999;gap:14px;}
+.spin{width:36px;height:36px;border:2px solid rgba(255,255,255,.1);
+  border-top-color:var(--acc);border-radius:50%;animation:sp .7s linear infinite;}
+@keyframes sp{to{transform:rotate(360deg);}}
+#loading p{font-size:13px;color:var(--mid);font-family:'Space Mono',monospace;}
+</style>
+</head>
+<body>
+
+<div id="loading"><div class="spin"></div><p id="load-txt">جاري التحميل...</p></div>
+
+<!-- TOP BAR -->
+<div id="top-bar">
+  <div class="logo">3D<b>.</b>RIG</div>
+  <div class="mode-row">
+    <button class="mbtn active" onclick="setMode('OBJECT',this)">Object</button>
+    <button class="mbtn"        onclick="setMode('RIGGING',this)">Rigging</button>
+    <button class="mbtn"        onclick="setMode('PAINT',this)">Weight Paint</button>
+  </div>
+  <button class="icon-btn" onclick="document.getElementById('file-input').click()">📂</button>
+  <button class="icon-btn" onclick="exportModel()">📤</button>
+  <input type="file" id="file-input" accept=".obj,.fbx,.gltf,.glb" hidden>
+</div>
+
+<!-- PAINT HINT -->
+<div id="paint-hint">وضع التلوين — اختر <b>عظمة</b> ثم فعّل الفرشاة من أسفل</div>
+
+<!-- WEIGHT LEGEND -->
+<div id="wlegend">
+  <div style="font-size:9px;font-weight:700;color:var(--dim);margin-bottom:6px;letter-spacing:1px;">الأوزان</div>
+  <div class="wl-bar"></div>
+  <div class="wl-lbl"><span>0.0</span><span>0.5</span><span>1.0</span></div>
+</div>
+
+<!-- BRUSH CURSOR -->
+<div id="brush-cursor"></div>
+
+<!-- TRANSFORM BAR -->
+<div id="transform-bar">
+  <button class="tl-btn active" id="t-translate" onclick="setTransform('translate')">✥</button>
+  <button class="tl-btn"        id="t-rotate"    onclick="setTransform('rotate')">↻</button>
+  <button class="tl-btn"        id="t-scale"     onclick="setTransform('scale')">⬜</button>
+  <div class="tl-sep"></div>
+  <button class="tl-btn" onclick="resetCamera()">🎥</button>
+  <button class="tl-btn" id="t-wire" onclick="toggleWireframe()">⬡</button>
+</div>
+
+<div id="status-txt">Object Mode</div>
+
+<!-- BOTTOM BAR -->
+<div id="bot-bar">
+  <button class="bitem" id="bbar-brush" onclick="openSheet('brush')">
+    <span class="ico">🖌️</span><span>فرشاة</span>
+  </button>
+  <button class="bitem" id="bbar-bones" onclick="openSheet('bones')">
+    <span class="ico">🦴</span><span>عظام</span>
+  </button>
+  <button class="bitem" onclick="openSheet('file')">
+    <span class="ico">📁</span><span>ملفات</span>
+  </button>
+  <button class="bitem" onclick="resetCamera()">
+    <span class="ico">🎥</span><span>كاميرا</span>
+  </button>
+  <button class="bitem" onclick="toggleWireframe()">
+    <span class="ico">⬡</span><span>Wireframe</span>
+  </button>
+</div>
+
+<!-- OVERLAY -->
+<div id="sheet-overlay" onclick="closeSheet()"></div>
+
+<!-- ══ BRUSH SHEET ══════════════════════════════════════════ -->
+<div class="bsheet" id="sheet-brush">
+  <div class="sh-handle" onclick="closeSheet()"></div>
+  <div class="sh-title">🖌️ إعدادات الفرشاة</div>
+
+  <div style="background:rgba(255,255,255,.04);border:1px solid var(--bdr);border-radius:10px;
+    padding:11px 14px;margin-bottom:16px;font-size:13px;color:var(--mid);">
+    العظمة المحددة:&nbsp;
+    <b id="sel-bone-name" style="color:var(--acc);">—</b>
+    &nbsp;·&nbsp;
+    <span style="font-size:11px;">اختر من قائمة 🦴</span>
+  </div>
+
+  <button id="brush-toggle-btn" onclick="toggleBrush()">
+    🖌️ تفعيل الفرشاة (معطلة حالياً)
+  </button>
+
+  <div class="sl-row">
+    <div class="sl-label"><span>حجم الفرشاة</span><span class="sl-val" id="v-radius">0.50</span></div>
+    <input type="range" id="brush-radius" min="0.05" max="3.0" step="0.05" value="0.5"
+      oninput="document.getElementById('v-radius').textContent=parseFloat(this.value).toFixed(2);updateCursorSize()">
+  </div>
+  <div class="sl-row">
+    <div class="sl-label"><span>الوزن المستهدف</span><span class="sl-val" id="v-weight">1.00</span></div>
+    <input type="range" id="brush-weight" min="0" max="1" step="0.05" value="1.0"
+      oninput="document.getElementById('v-weight').textContent=parseFloat(this.value).toFixed(2)">
+  </div>
+  <div class="sl-row">
+    <div class="sl-label"><span>قوة الفرشاة</span><span class="sl-val" id="v-strength">0.30</span></div>
+    <input type="range" id="brush-strength" min="0.01" max="1.0" step="0.01" value="0.3"
+      oninput="document.getElementById('v-strength').textContent=parseFloat(this.value).toFixed(2)">
+  </div>
+
+  <hr class="div">
+  <button class="abt warn" onclick="resetBoneWeights()">🔄 صفّر أوزان العظمة المحددة</button>
+  <button class="abt ok"   onclick="applyPaint()">✅ تطبيق وحفظ — خروج من Paint Mode</button>
+  <hr class="div">
+  <div style="font-size:11px;color:var(--dim);line-height:2.1">
+    <b style="color:var(--mid)">الخطوات:</b><br>
+    ١· اضغط <b style="color:#fff">عظام</b> من الشريط أدناه<br>
+    ٢· اختر العظمة المطلوبة<br>
+    ٣· ارجع هنا وفعّل الفرشاة<br>
+    ٤· ارسم على النموذج مباشرة<br>
+    <span style="color:var(--acc)">أحمر=عالٍ · أزرق=منخفض</span>
+  </div>
+</div>
+
+<!-- ══ BONES SHEET ══════════════════════════════════════════ -->
+<div class="bsheet" id="sheet-bones">
+  <div class="sh-handle" onclick="closeSheet()"></div>
+  <div class="sh-title">🦴 قائمة العظام</div>
+  <div id="bone-list">
+    <div style="font-size:13px;color:var(--dim)">لا توجد عظام مُحمَّلة</div>
+  </div>
+</div>
+
+<!-- ══ FILE SHEET ═══════════════════════════════════════════ -->
+<div class="bsheet" id="sheet-file">
+  <div class="sh-handle" onclick="closeSheet()"></div>
+  <div class="sh-title">📁 الملفات</div>
+  <button class="abt" onclick="document.getElementById('file-input').click();closeSheet()">
+    📂 استيراد (OBJ · FBX · GLTF · GLB)
+  </button>
+  <button class="abt prim" onclick="exportModel();closeSheet()">
+    📤 تصدير GLTF مع العظام
+  </button>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════ -->
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls}     from 'three/addons/controls/OrbitControls.js';
+import {TransformControls}  from 'three/addons/controls/TransformControls.js';
+import {GLTFLoader}         from 'three/addons/loaders/GLTFLoader.js';
+import {FBXLoader}          from 'three/addons/loaders/FBXLoader.js';
+import {OBJLoader}          from 'three/addons/loaders/OBJLoader.js';
+import {GLTFExporter}       from 'three/addons/exporters/GLTFExporter.js';
+
+/* ─── STATE ────────────────────────────────────────────── */
+let scene,camera,renderer,orbit,txCtrl,ray;
+const modelGroup  = new THREE.Group();
+let skinnedMeshes = [];
+let boneMarkers   = [];
+let boneLines     = [];
+const origMats    = new Map();
+let currentMode   = 'OBJECT';
+let selBone       = null;
+let selBoneIdx    = -1;
+let brushOn       = false;
+let isPainting    = false;
+let wireframe     = false;
+const mouse       = new THREE.Vector2();
+const BONE_COLS   = [0xffd700,0xff6b35,0x4ecdc4,0xa8dadc,0xe9c46a,0xe76f51,0x2ec4b6,0xff9f1c];
+
+/* ─── INIT ─────────────────────────────────────────────── */
+init();
+function init(){
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0b0b0e);
+  scene.fog = new THREE.Fog(0x0b0b0e,35,70);
+  scene.add(modelGroup);
+
+  camera = new THREE.PerspectiveCamera(45,innerWidth/innerHeight,0.01,500);
+  camera.position.set(0,4,10);
+
+  renderer = new THREE.WebGLRenderer({antialias:true});
+  renderer.setSize(innerWidth,innerHeight);
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  renderer.shadowMap.enabled=true;
+  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  document.body.appendChild(renderer.domElement);
+
+  scene.add(new THREE.AmbientLight(0xffffff,0.55));
+  const sun=new THREE.DirectionalLight(0xffffff,1.4);
+  sun.position.set(6,12,6); sun.castShadow=true;
+  sun.shadow.mapSize.set(1024,1024); scene.add(sun);
+  const fill=new THREE.DirectionalLight(0x6688ff,0.3);
+  fill.position.set(-5,2,-5); scene.add(fill);
+  scene.add(new THREE.GridHelper(40,40,0x1f1f2a,0x151519));
+
+  orbit=new OrbitControls(camera,renderer.domElement);
+  orbit.enableDamping=true; orbit.dampingFactor=0.07;
+  orbit.target.set(0,3,0);
+
+  txCtrl=new TransformControls(camera,renderer.domElement);
+  txCtrl.addEventListener('dragging-changed',e=>orbit.enabled=!e.value);
+  scene.add(txCtrl);
+
+  ray=new THREE.Raycaster();
+
+  /* ── pointer events ──────────────────────────────────── */
+  const cv=renderer.domElement;
+  cv.addEventListener('pointerdown', onPtrDown);
+  cv.addEventListener('pointermove', onPtrMove);
+  cv.addEventListener('pointerup',   onPtrUp);
+  cv.addEventListener('pointercancel',onPtrUp);
+
+  window.addEventListener('resize',onResize);
+  window.addEventListener('keydown',onKeyDown);
+  document.getElementById('file-input').addEventListener('change',handleFile);
+
+  buildDefault();
+  animate();
+}
+
+/* ─── DEFAULT MODEL ────────────────────────────────────── */
+function buildDefault(){
+  const geo=new THREE.CylinderGeometry(0.45,0.38,6,12,32);
+  geo.translate(0,3,0);
+  const bRoot=mkBone('Root',0,0,0), bHip=mkBone('Hip',0,2,0),
+        bChest=mkBone('Chest',0,2,0), bHead=mkBone('Head',0,2,0);
+  bRoot.add(bHip); bHip.add(bChest); bChest.add(bHead);
+  const skel=new THREE.Skeleton([bRoot,bHip,bChest,bHead]);
+  const pos=geo.attributes.position, N=pos.count;
+  const si=new Uint16Array(N*4), sw=new Float32Array(N*4);
+  for(let i=0;i<N;i++){
+    const t=THREE.MathUtils.clamp(pos.getY(i)/6,0,1);
+    const seg=Math.min(Math.floor(t*3),2);
+    const frac=smoothstep((t*3)-seg);
+    const b=i*4;
+    si[b]=seg; sw[b]=1-frac; si[b+1]=seg+1; sw[b+1]=frac;
+  }
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si,4));
+  geo.setAttribute('skinWeight',new THREE.Float32BufferAttribute(sw,4));
+  const mat=new THREE.MeshStandardMaterial({color:0x4488ff,roughness:0.55,metalness:0.1});
+  const mesh=new THREE.SkinnedMesh(geo,mat);
+  mesh.name='DefaultBody'; mesh.castShadow=mesh.receiveShadow=true;
+  mesh.add(bRoot); mesh.bind(skel); mesh.normalizeSkinWeights();
+  modelGroup.add(mesh);
+  skinnedMeshes=[mesh];
+  rebuildBoneViz(skel);
+  refreshBoneList();
+  txCtrl.attach(modelGroup);
+  updStatus();
+}
+function mkBone(n,x,y,z){const b=new THREE.Bone();b.name=n;b.position.set(x,y,z);return b;}
+function smoothstep(t){return t*t*(3-2*t);}
+
+/* ─── BONE MARKERS ─────────────────────────────────────── */
+function rebuildBoneViz(skel){
+  clearBoneViz();
+  skel.bones.forEach((b,idx)=>{
+    const col=BONE_COLS[idx%BONE_COLS.length];
+    const m=new THREE.Mesh(
+      new THREE.SphereGeometry(0.1,8,6),
+      new THREE.MeshBasicMaterial({color:col,depthTest:false,transparent:true,opacity:.9})
+    );
+    m.renderOrder=999;
+    m.userData={bone:b,boneIndex:idx,baseColor:col};
+    b.userData.marker=m;
+    scene.add(m); boneMarkers.push(m);
+    if(b.parent?.isBone){
+      const pts=new Float32Array(6);
+      const lg=new THREE.BufferGeometry();
+      lg.setAttribute('position',new THREE.BufferAttribute(pts,3));
+      const ln=new THREE.Line(lg,new THREE.LineBasicMaterial({color:col,depthTest:false,transparent:true,opacity:.4}));
+      ln.renderOrder=998; ln.userData={p:b.parent,c:b};
+      scene.add(ln); boneLines.push(ln);
+    }
+  });
+}
+function clearBoneViz(){boneMarkers.forEach(m=>scene.remove(m));boneLines.forEach(l=>scene.remove(l));boneMarkers=[];boneLines=[];}
+function setBoneViz(v){boneMarkers.forEach(m=>m.visible=v);boneLines.forEach(l=>l.visible=v);}
+
+/* ─── MODE ─────────────────────────────────────────────── */
+window.setMode=(mode,btn)=>{
+  if(brushOn) toggleBrush();
+  currentMode=mode;
+  document.querySelectorAll('.mbtn').forEach(b=>b.classList.remove('active'));
+  if(btn) btn.classList.add('active');
+  txCtrl.detach();
+  const tbr=document.getElementById('transform-bar');
+  const hint=document.getElementById('paint-hint');
+  const wleg=document.getElementById('wlegend');
+  tbr.style.display=(mode==='PAINT')?'none':'flex';
+  hint.style.display=(mode==='PAINT')?'block':'none';
+  wleg.style.display=(mode==='PAINT')?'block':'none';
+  if(mode==='OBJECT'){
+    restoreMats(); setBoneViz(false);
+    if(modelGroup.children.length) txCtrl.attach(modelGroup);
+  } else if(mode==='RIGGING'){
+    restoreMats(); setBoneViz(true);
+    if(selBone) txCtrl.attach(selBone);
+  } else if(mode==='PAINT'){
+    setBoneViz(true);
+    if(selBone) applyWeightViz();
+  }
+  updStatus();
+};
+
+/* ─── BRUSH TOGGLE ─────────────────────────────────────── */
+window.toggleBrush=()=>{
+  if(!brushOn && currentMode!=='PAINT'){
+    const btn=document.querySelectorAll('.mbtn')[2];
+    setMode('PAINT',btn);
+  }
+  if(!brushOn && !selBone){
+    alert('اختر عظمة أولاً من قائمة 🦴');
+    return;
+  }
+  brushOn=!brushOn;
+  const btn=document.getElementById('brush-toggle-btn');
+  if(brushOn){
+    btn.classList.add('active');
+    btn.textContent='🖌️ الفرشاة تعمل — اضغط لإيقافها';
+    orbit.enabled=false;
+    document.getElementById('brush-cursor').style.display='block';
+    updateCursorSize();
+    document.getElementById('paint-hint').innerHTML='<b>الفرشاة تعمل</b> — ارسم على النموذج مباشرة';
+  } else {
+    btn.classList.remove('active');
+    btn.textContent='🖌️ تفعيل الفرشاة (معطلة حالياً)';
+    orbit.enabled=true;
+    document.getElementById('brush-cursor').style.display='none';
+    document.getElementById('paint-hint').innerHTML='وضع التلوين — اختر <b>عظمة</b> ثم فعّل الفرشاة من أسفل';
+  }
+  updStatus();
+};
+
+/* ─── WEIGHT VIZ ───────────────────────────────────────── */
+function applyWeightViz(){
+  if(selBoneIdx===-1) return;
+  skinnedMeshes.forEach(mesh=>{
+    if(!origMats.has(mesh)) origMats.set(mesh,mesh.material);
+    refreshVC(mesh,selBoneIdx);
+    mesh.material=new THREE.MeshBasicMaterial({vertexColors:true});
+  });
+}
+function refreshVC(mesh,bIdx){
+  const geo=mesh.geometry;
+  const si=geo.attributes.skinIndex, sw=geo.attributes.skinWeight;
+  const N=si.count;
+  if(!geo.attributes.color||geo.attributes.color.count!==N)
+    geo.setAttribute('color',new THREE.BufferAttribute(new Float32Array(N*3),3));
+  const ca=geo.attributes.color;
+  for(let i=0;i<N;i++){
+    let w=0;
+    for(let j=0;j<4;j++) if(Math.round(si.getComponent(i,j))===bIdx) w+=sw.getComponent(i,j);
+    const{r,g,b}=heatmap(THREE.MathUtils.clamp(w,0,1));
+    ca.setXYZ(i,r,g,b);
+  }
+  ca.needsUpdate=true;
+}
+function heatmap(t){
+  let r,g,b;
+  if(t<.25){r=0;g=t*4;b=1;}
+  else if(t<.5){r=0;g=1;b=1-(t-.25)*4;}
+  else if(t<.75){r=(t-.5)*4;g=1;b=0;}
+  else{r=1;g=1-(t-.75)*4;b=0;}
+  return{r,g,b};
+}
+function restoreMats(){skinnedMeshes.forEach(m=>{if(origMats.has(m))m.material=origMats.get(m);});}
+
+/* ─── PAINT ENGINE ─────────────────────────────────────── */
+function doPaint(cx,cy){
+  if(!brushOn||currentMode!=='PAINT'||selBoneIdx===-1) return;
+  setMouseXY(cx,cy);
+  ray.setFromCamera(mouse,camera);
+  const hits=ray.intersectObjects(skinnedMeshes);
+  if(!hits.length) return;
+  const{object:mesh,point}=hits[0];
+  const radius=parseFloat(document.getElementById('brush-radius').value);
+  const wTarget=parseFloat(document.getElementById('brush-weight').value);
+  const strength=parseFloat(document.getElementById('brush-strength').value);
+  const posA=mesh.geometry.attributes.position;
+  const si=mesh.geometry.attributes.skinIndex;
+  const sw=mesh.geometry.attributes.skinWeight;
+  const v=new THREE.Vector3();
+  let dirty=false;
+  for(let i=0;i<posA.count;i++){
+    v.fromBufferAttribute(posA,i).applyMatrix4(mesh.matrixWorld);
+    const d=v.distanceTo(point);
+    if(d>=radius) continue;
+    const falloff=(1-(d/radius)**2)**2;
+    blendW(i,si,sw,wTarget,falloff*strength);
+    dirty=true;
+  }
+  if(dirty){sw.needsUpdate=true;si.needsUpdate=true;refreshVC(mesh,selBoneIdx);}
+}
+function blendW(vi,si,sw,target,strength){
+  let slot=-1,minW=Infinity,minSlot=0;
+  for(let j=0;j<4;j++){
+    if(Math.round(si.getComponent(vi,j))===selBoneIdx){slot=j;break;}
+    const w=sw.getComponent(vi,j);
+    if(w<minW){minW=w;minSlot=j;}
+  }
+  if(slot===-1){slot=minSlot;si.setComponent(vi,slot,selBoneIdx);}
+  const cur=sw.getComponent(vi,slot);
+  sw.setComponent(vi,slot,THREE.MathUtils.lerp(cur,target,strength));
+  let sum=0;
+  for(let j=0;j<4;j++) sum+=sw.getComponent(vi,j);
+  if(sum>1e-4) for(let j=0;j<4;j++) sw.setComponent(vi,j,sw.getComponent(vi,j)/sum);
+  else sw.setComponent(vi,slot,1.0);
+}
+
+/* ─── SELECT BONE ──────────────────────────────────────── */
+function selectMarker(marker){
+  if(selBone?.userData?.marker){
+    const prev=selBone.userData.marker;
+    prev.material.color.setHex(prev.userData.baseColor);
+  }
+  selBone=marker.userData.bone;
+  selBoneIdx=marker.userData.boneIndex;
+  marker.material.color.setHex(0xff3366);
+  document.getElementById('sel-bone-name').textContent=selBone.name||('Bone '+selBoneIdx);
+  document.querySelectorAll('.bone-item').forEach(el=>
+    el.classList.toggle('sel',parseInt(el.dataset.idx)===selBoneIdx));
+  if(currentMode==='RIGGING') txCtrl.attach(selBone);
+  if(currentMode==='PAINT')   applyWeightViz();
+  updStatus();
+}
+window.selectFromList=idx=>{
+  const m=boneMarkers.find(b=>b.userData.boneIndex===idx);
+  if(m) selectMarker(m);
+  closeSheet();
+};
+
+/* ─── POINTER EVENTS ───────────────────────────────────── */
+/*
+ * FIX: لا نستخدم preventDefault ولا setPointerCapture حتى لا نتعارض مع
+ * TransformControls. body لديه touch-action:none كافٍ لمنع التمرير.
+ * نتحقق من txCtrl.axis/dragging قبل أي معالجة مخصصة.
+ */
+function onPtrDown(e){
+  // إذا كان TransformControls يتعامل مع الحدث (محور مُحدد أو يسحب) نتركه
+  if(txCtrl.dragging || txCtrl.axis !== null) return;
+
+  setMouseXY(e.clientX,e.clientY);
+  ray.setFromCamera(mouse,camera);
+
+  if(currentMode==='RIGGING'||(currentMode==='PAINT'&&!brushOn)){
+    const hits=ray.intersectObjects(boneMarkers);
+    if(hits.length){ selectMarker(hits[0].object); return; }
+    else if(currentMode==='RIGGING') txCtrl.detach();
+  } else if(currentMode==='PAINT'&&brushOn){
+    isPainting=true;
+    doPaint(e.clientX,e.clientY);
+  }
+}
+function onPtrMove(e){
+  if(brushOn&&currentMode==='PAINT'){
+    const cur=document.getElementById('brush-cursor');
+    cur.style.left=e.clientX+'px'; cur.style.top=e.clientY+'px';
+  }
+  if(!isPainting) return;
+  doPaint(e.clientX,e.clientY);
+}
+function onPtrUp(){ isPainting=false; }
+function setMouseXY(cx,cy){
+  const r=renderer.domElement.getBoundingClientRect();
+  mouse.x=((cx-r.left)/r.width)*2-1;
+  mouse.y=-((cy-r.top)/r.height)*2+1;
+}
+
+/* ─── CURSOR SIZE ──────────────────────────────────────── */
+window.updateCursorSize=()=>{
+  const radius=parseFloat(document.getElementById('brush-radius').value);
+  const dist=camera.position.distanceTo(orbit.target);
+  const fovRad=THREE.MathUtils.degToRad(camera.fov);
+  const pxPerUnit=innerHeight/(2*dist*Math.tan(fovRad/2));
+  const px=Math.max(24,radius*pxPerUnit*2);
+  const cur=document.getElementById('brush-cursor');
+  cur.style.width=px+'px'; cur.style.height=px+'px';
+};
+
+/* ─── KEYBOARD ─────────────────────────────────────────── */
+function onKeyDown(e){
+  if(['INPUT','TEXTAREA'].includes(document.activeElement.tagName)) return;
+  switch(e.key.toLowerCase()){
+    case 'g': setTransform('translate');break;
+    case 'r': setTransform('rotate');   break;
+    case 's': setTransform('scale');    break;
+    case 'w': toggleWireframe();        break;
+    case 'tab':
+      e.preventDefault();
+      const ms=['OBJECT','RIGGING','PAINT'];
+      const ni=(ms.indexOf(currentMode)+1)%3;
+      setMode(ms[ni],document.querySelectorAll('.mbtn')[ni]);
+      break;
+  }
+}
+
+/* ─── UI ───────────────────────────────────────────────── */
+window.setTransform=mode=>{
+  txCtrl.setMode(mode);
+  document.querySelectorAll('.tl-btn[id^="t-"]').forEach(b=>b.classList.remove('active'));
+  document.getElementById('t-'+mode)?.classList.add('active');
+};
+window.resetCamera=()=>{
+  camera.position.set(0,4,10); orbit.target.set(0,3,0); orbit.update();
+};
+window.toggleWireframe=()=>{
+  wireframe=!wireframe;
+  document.getElementById('t-wire').classList.toggle('active',wireframe);
+  skinnedMeshes.forEach(m=>{
+    const mat=origMats.has(m)?origMats.get(m):m.material;
+    if(mat&&'wireframe' in mat) mat.wireframe=wireframe;
+  });
+};
+window.resetBoneWeights=()=>{
+  if(!selBone){alert('اختر عظمة أولاً');return;}
+  if(!confirm('إعادة ضبط أوزان "'+selBone.name+'"؟')) return;
+  skinnedMeshes.forEach(mesh=>{
+    const si=mesh.geometry.attributes.skinIndex;
+    const sw=mesh.geometry.attributes.skinWeight;
+    for(let i=0;i<sw.count;i++)
+      for(let j=0;j<4;j++)
+        if(Math.round(si.getComponent(i,j))===selBoneIdx) sw.setComponent(i,j,0);
+    sw.needsUpdate=true; refreshVC(mesh,selBoneIdx);
+  });
+};
+window.applyPaint=()=>{
+  if(brushOn) toggleBrush();
+  restoreMats();
+  setMode('OBJECT',document.querySelectorAll('.mbtn')[0]);
+  closeSheet();
+};
+
+/* ─── BOTTOM SHEET ─────────────────────────────────────── */
+window.openSheet=id=>{
+  document.querySelectorAll('.bsheet').forEach(s=>s.classList.remove('open'));
+  const el=document.getElementById('sheet-'+id);
+  if(!el) return;
+  el.classList.add('open');
+  const ov=document.getElementById('sheet-overlay');
+  ov.style.display='block';
+  requestAnimationFrame(()=>ov.classList.add('vis'));
+};
+window.closeSheet=()=>{
+  document.querySelectorAll('.bsheet').forEach(s=>s.classList.remove('open'));
+  const ov=document.getElementById('sheet-overlay');
+  ov.classList.remove('vis');
+  setTimeout(()=>ov.style.display='none',260);
+};
+
+/* ─── STATUS & BONE LIST ───────────────────────────────── */
+function updStatus(){
+  const bTxt=selBone?selBone.name:'لا توجد عظمة';
+  const brTxt=brushOn?' · 🖌️ تعمل':'';
+  document.getElementById('status-txt').textContent=currentMode+' · '+bTxt+brTxt;
+}
+function refreshBoneList(){
+  const el=document.getElementById('bone-list');
+  if(!boneMarkers.length){
+    el.innerHTML='<div style="font-size:13px;color:var(--dim)">لا توجد عظام</div>';return;
+  }
+  el.innerHTML=boneMarkers.map(m=>`
+    <div class="bone-item" data-idx="${m.userData.boneIndex}"
+         onclick="selectFromList(${m.userData.boneIndex})">
+      <div class="bdot" style="background:#${m.userData.baseColor.toString(16).padStart(6,'0')}"></div>
+      <span>${m.userData.bone.name||'Bone '+m.userData.boneIndex}</span>
+    </div>`).join('');
+}
+
+/* ─── FILE IMPORT ──────────────────────────────────────── */
+function handleFile(e){
+  const file=e.target.files[0]; if(!file) return;
+  const url=URL.createObjectURL(file);
+  const ext=file.name.split('.').pop().toLowerCase();
+
+  // التحقق من الصيغة قبل البدء
+  if(!['obj','fbx','gltf','glb'].includes(ext)){
+    alert('صيغة غير مدعومة: .'+ext+'\nالصيغ المدعومة: OBJ · FBX · GLTF · GLB');
+    e.target.value='';
+    return;
+  }
+
+  showLoad('جاري تحميل '+file.name);
+  modelGroup.clear(); skinnedMeshes=[]; origMats.clear();
+  clearBoneViz(); txCtrl.detach(); selBone=null; selBoneIdx=-1; brushOn=false;
+  document.getElementById('brush-toggle-btn').classList.remove('active');
+  document.getElementById('brush-toggle-btn').textContent='🖌️ تفعيل الفرشاة (معطلة حالياً)';
+
+  const finish=obj=>{
+    try{
+      const box=new THREE.Box3().setFromObject(obj);
+      const size=box.getSize(new THREE.Vector3());
+      const ctr=box.getCenter(new THREE.Vector3());
+      const sc=5/Math.max(size.x,size.y,size.z,0.01);
+      obj.scale.setScalar(sc);
+      obj.position.sub(ctr.multiplyScalar(sc));
+      modelGroup.add(obj);
+      obj.traverse(c=>{if(c.isSkinnedMesh) skinnedMeshes.push(c);});
+      if(!skinnedMeshes.length){
+        const plain=[]; obj.traverse(c=>{if(c.isMesh) plain.push(c);});
+        plain.forEach(autoRig);
+      }
+      const seen=new Set();
+      skinnedMeshes.forEach(m=>{
+        if(m.skeleton&&!seen.has(m.skeleton)){seen.add(m.skeleton);rebuildBoneViz(m.skeleton);}
+      });
+      refreshBoneList();
+      setMode('OBJECT',document.querySelectorAll('.mbtn')[0]);
+      txCtrl.attach(modelGroup);
+    }catch(err){
+      console.error('finish error:',err);
+      alert('خطأ في معالجة النموذج: '+(err.message||err));
+    }finally{
+      hideLoad(); e.target.value=''; URL.revokeObjectURL(url);
+    }
+  };
+
+  const fail=err=>{
+    hideLoad(); e.target.value=''; URL.revokeObjectURL(url);
+    console.error('load error:',err);
+    alert('فشل تحميل الملف.\n'+(err.message||err));
+  };
+
+  try{
+    if(ext==='gltf'||ext==='glb'){
+      new GLTFLoader().load(url,r=>finish(r.scene),undefined,fail);
+    }else if(ext==='fbx'){
+      new FBXLoader().load(url,r=>finish(r),undefined,fail);
+    }else if(ext==='obj'){
+      new OBJLoader().load(url,r=>finish(r),undefined,fail);
+    }
+  }catch(err){
+    fail(err);
+  }
+}
+
+function autoRig(mesh){
+  const geo=mesh.geometry; if(!geo?.attributes?.position) return;
+  const pos=geo.attributes.position,N=pos.count;
+  let minY=Infinity,maxY=-Infinity;
+  for(let i=0;i<N;i++){const y=pos.getY(i);minY=Math.min(minY,y);maxY=Math.max(maxY,y);}
+  const h=maxY-minY||1;
+  const bA=mkBone('Root',0,minY,0),bB=mkBone('Mid',0,h*.5,0),bC=mkBone('Top',0,h*.5,0);
+  bA.add(bB);bB.add(bC);
+  const skel=new THREE.Skeleton([bA,bB,bC]);
+  const si=new Uint16Array(N*4),sw=new Float32Array(N*4);
+  for(let i=0;i<N;i++){
+    const t=THREE.MathUtils.clamp((pos.getY(i)-minY)/h,0,1);
+    const b=i*4;
+    let b0,b1,frac;
+    if(t<.5){b0=0;b1=1;frac=smoothstep(t*2);}else{b0=1;b1=2;frac=smoothstep((t-.5)*2);}
+    si[b]=b0;sw[b]=1-frac;si[b+1]=b1;sw[b+1]=frac;
+  }
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si,4));
+  geo.setAttribute('skinWeight',new THREE.Float32BufferAttribute(sw,4));
+  const sm=new THREE.SkinnedMesh(geo,mesh.material);
+  sm.name=(mesh.name||'Mesh')+'_Rig';
+  sm.position.copy(mesh.position);sm.rotation.copy(mesh.rotation);sm.scale.copy(mesh.scale);
+  sm.add(bA);sm.bind(skel);sm.normalizeSkinWeights();
+  if(mesh.parent){
+    mesh.parent.add(sm);
+    mesh.parent.remove(mesh);
+  } else {
+    modelGroup.add(sm);
+  }
+  skinnedMeshes.push(sm);
+}
+
+/* ─── EXPORT ───────────────────────────────────────────── */
+window.exportModel=()=>{
+  if(!modelGroup.children.length){alert('لا يوجد نموذج!');return;}
+  restoreMats();
+  new GLTFExporter().parse(modelGroup,gltf=>{
+    const bin=gltf instanceof ArrayBuffer;
+    const blob=new Blob([bin?gltf:JSON.stringify(gltf)],
+      {type:bin?'application/octet-stream':'application/json'});
+    const a=Object.assign(document.createElement('a'),
+      {href:URL.createObjectURL(blob),download:'model.'+(bin?'glb':'gltf')});
+    a.click();
+  },err=>console.error(err),{trs:true,onlyVisible:false,embedImages:true});
+};
+
+/* ─── LOOP ─────────────────────────────────────────────── */
+function animate(){
+  requestAnimationFrame(animate);
+  if(currentMode!=='OBJECT'){
+    boneMarkers.forEach(m=>m.position.setFromMatrixPosition(m.userData.bone.matrixWorld));
+    boneLines.forEach(ln=>{
+      const pa=ln.geometry.attributes.position;
+      const p=new THREE.Vector3().setFromMatrixPosition(ln.userData.p.matrixWorld);
+      const c=new THREE.Vector3().setFromMatrixPosition(ln.userData.c.matrixWorld);
+      pa.setXYZ(0,p.x,p.y,p.z);pa.setXYZ(1,c.x,c.y,c.z);pa.needsUpdate=true;
+    });
+  }
+  orbit.update();
+  renderer.render(scene,camera);
+}
+function onResize(){
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+  if(brushOn) updateCursorSize();
+}
+function showLoad(t){document.getElementById('load-txt').textContent=t;document.getElementById('loading').style.display='flex';}
+function hideLoad(){document.getElementById('loading').style.display='none';}
+</script>
+</body>
+</html>
